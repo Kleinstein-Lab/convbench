@@ -173,6 +173,29 @@ run_beta_binomial <- function(count_mat, subj_info, da_variable, disease_group, 
   return(res_df)
 }
 
+run_poisson_binomial <- function(count_mat, subj_info, da_variable, disease_group, control_group){
+  # run the dejabu beta-binomial test on the cluster x subject count matrix, testing whether
+  # clusters are enriched in disease_group compared to control_group
+  # control_group = level of da_variable used as the reference
+
+  dejabu_counts <- import('dejabu.Counts')
+  dejabu_enrichment <- import('dejabu.Enrichment')
+
+  # pass data frames so the cluster and subject names come through as the pandas index/columns
+  clusters <- dejabu_counts$ClusterCounts(r_to_py(as.data.frame(count_mat)),
+                                          r_to_py(subj_info),
+                                          group_col = da_variable,
+                                          subject_col = 'subject_id')
+
+  contrast <- clusters$contrast(disease_group, control_group)
+  bb_res <- dejabu_enrichment$PoissonBinomialTest()$run(contrast)
+
+  res_df <- py_to_r(bb_res$toFrame())
+  res_df$cluster_id <- row.names(res_df)
+
+  return(res_df)
+}
+
 run_overdispersed_z <- function(count_mat, subj_info, da_variable, disease_group, control_group){
   # run the dejabu overdispersed z-test on the cluster x subject count matrix, testing whether
   # clusters are enriched in disease_group compared to control_group
@@ -660,12 +683,14 @@ if (TOOL_TYPE == 'milo'){
              'Fisher' = paste0(TOOL_NAME, ' + Fisher'),
              'Wilcoxon' = paste0(TOOL_NAME, ' + One-sided Wilcoxon'),
              'BetaBinomial' = paste0(TOOL_NAME, ' + Beta Binomial'),
+             'PoissonBinomial' = paste0(TOOL_NAME, ' + Poisson Binomial'),
              'OverdispersedZ' = paste0(TOOL_NAME, ' + Overdispersed Z-Test'),
              'PluginZ' = paste0(TOOL_NAME, ' + Plug-in Z-Test'))
 } else{
   tests <- c('Fisher' = paste0(TOOL_NAME, ' + Fisher'),
              'Wilcoxon' = paste0(TOOL_NAME, ' + Wilcoxon'),
              'BetaBinomial' = paste0(TOOL_NAME, ' + Beta Binomial'),
+             'PoissonBinomial' = paste0(TOOL_NAME, ' + Poisson Binomial'),
              'OverdispersedZ' = paste0(TOOL_NAME, ' + Overdispersed Z-Test'),
              'PluginZ' = paste0(TOOL_NAME, ' + Plug-in Z-Test'))
 }
@@ -681,6 +706,9 @@ test_results[['Wilcoxon']] <- run_wilcox(cluster_freqs, lib_sizes, DA_VAR, DISEA
 
 message(paste0('Running Beta Binomial tests for ', DISEASE_GP, ' enrichment...'))
 test_results[['BetaBinomial']] <- run_beta_binomial(count_mat, lib_sizes, DA_VAR, DISEASE_GP, CONTROL_GP)
+
+message(paste0('Running Poisson Binomial tests for ', DISEASE_GP, ' enrichment...'))
+test_results[['PoissonBinomial']] <- run_poisson_binomial(count_mat, lib_sizes, DA_VAR, DISEASE_GP, CONTROL_GP)
 
 message(paste0('Running Overdispersed z-tests for ', DISEASE_GP, ' enrichment...'))
 test_results[['OverdispersedZ']] <- run_overdispersed_z(count_mat, lib_sizes, DA_VAR, DISEASE_GP, CONTROL_GP)
@@ -716,6 +744,7 @@ if (TOOL_TYPE == 'milo'){
     fisher_p <- test_results[['Fisher']]$p_value[match(group_clusters, test_results[['Fisher']]$cluster_id)]
     wilcox_p <- test_results[['Wilcoxon']]$p_value[match(group_clusters, test_results[['Wilcoxon']]$cluster_id)]
     betabinomial_p <- test_results[['BetaBinomial']]$p_value[match(group_clusters, test_results[['BetaBinomial']]$cluster_id)]
+    poissonbinomial_p <- test_results[['PoissonBinomial']]$p_value[match(group_clusters, test_results[['PoissonBinomial']]$cluster_id)]
     overdispersedz_p <- test_results[['OverdispersedZ']]$p_value[match(group_clusters, test_results[['OverdispersedZ']]$cluster_id)]
     pluginz_p <- test_results[['PluginZ']]$p_value[match(group_clusters, test_results[['PluginZ']]$cluster_id)]
 
@@ -723,6 +752,7 @@ if (TOOL_TYPE == 'milo'){
                                             fisher_spatial_fdr = get_spatial_fdr(milo, fisher_p),
                                             wilcox_spatial_fdr = get_spatial_fdr(milo, wilcox_p),
                                             betabinomial_spatial_fdr = get_spatial_fdr(milo, betabinomial_p),
+                                            poissonbinomial_spatial_fdr = get_spatial_fdr(milo, poissonbinomial_p),
                                             overdispersedz_spatial_fdr = get_spatial_fdr(milo, overdispersedz_p),
                                             pluginz_spatial_fdr = get_spatial_fdr(milo, pluginz_p))
 
@@ -742,6 +772,9 @@ if (TOOL_TYPE == 'milo'){
   test_results[['BetaBinomial']] <- test_results[['BetaBinomial']] %>%
     dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = betabinomial_spatial_fdr), by = 'cluster_id')
   
+  test_results[['PoissonBinomial']] <- test_results[['PoissonBinomial']] %>%
+      dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = poissonbinomial_spatial_fdr), by = 'cluster_id')
+
   test_results[['OverdispersedZ']] <- test_results[['OverdispersedZ']] %>%
     dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = overdispersedz_spatial_fdr), by = 'cluster_id')
 
