@@ -819,26 +819,43 @@ for (test in names(test_results)){
 # For other tools, each sequence is in one cluster and gets that cluster's p-value
 score_col <- ifelse(TOOL_TYPE == 'milo', 'spatial_fdr', 'p_value')
 
+widen_seq_scores <- function(seq_scores){
+  # combine per-test sequence scores into one wide table with <test>_<column> columns
+  seq_scores_wide <- seq_scores[[1]] %>%
+    dplyr::select(-c(assigned_cluster_id, score, p_adj))
+
+  for (test in names(seq_scores)){
+    test_cols <- seq_scores[[test]] %>%
+      dplyr::select(sequence_id, assigned_cluster_id, score, p_adj)
+    colnames(test_cols)[-1] <- paste0(test, '_', colnames(test_cols)[-1])
+
+    seq_scores_wide <- seq_scores_wide %>%
+      dplyr::left_join(test_cols, by = 'sequence_id')
+  }
+  return(seq_scores_wide)
+}
+
 seq_scores <- lapply(names(test_results), function(test){
   score_sequences(memberships, test_results[[test]], score_col)
 })
 names(seq_scores) <- names(test_results)
 
-seq_scores_wide <- seq_scores[[1]] %>%
-  dplyr::select(-c(assigned_cluster_id, score, p_adj))
-
-for (test in names(seq_scores)){
-  test_cols <- seq_scores[[test]] %>%
-    dplyr::select(sequence_id, assigned_cluster_id, score, p_adj)
-  colnames(test_cols)[-1] <- paste0(test, '_', colnames(test_cols)[-1])
-
-  seq_scores_wide <- seq_scores_wide %>%
-    dplyr::left_join(test_cols, by = 'sequence_id')
-}
-
-write.table(seq_scores_wide,
+write.table(widen_seq_scores(seq_scores),
             file.path(OUTPUT_DIR, 'tables', 'sequence_scores.tsv'),
             sep = '\t', row.names = F, quote = F)
+
+# Milo only: also save sequence scores from the raw (unadjusted) neighborhood p-values,
+# assigning each sequence to its neighborhood with the lowest raw p-value. Not used for evaluation.
+if (TOOL_TYPE == 'milo'){
+  seq_scores_raw <- lapply(names(test_results), function(test){
+    score_sequences(memberships, test_results[[test]], 'p_value')
+  })
+  names(seq_scores_raw) <- names(test_results)
+
+  write.table(widen_seq_scores(seq_scores_raw),
+              file.path(OUTPUT_DIR, 'tables', 'sequence_scores_raw.tsv'),
+              sep = '\t', row.names = F, quote = F)
+}
 
 ##################
 ### EVALUATION ###

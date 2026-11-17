@@ -11,6 +11,7 @@ process EVALUATE{
     path "tables/run_stats.tsv", emit: run_stats
     path "tables/cluster_test_results.tsv", emit: cluster_test_results
     path "tables/sequence_scores.tsv", emit: sequence_scores
+    path "tables/sequence_scores_raw.tsv", emit: sequence_scores_raw, optional: true
     path "tables/cluster_subject_freqs.tsv", emit: cluster_subject_freqs
     path "tables/evaluation_curve_vals_*.tsv", emit: auc_vals, optional: true
     path "tables/purity_stats.tsv", emit: purity_stats, optional: true
