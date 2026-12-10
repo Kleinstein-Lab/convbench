@@ -196,6 +196,52 @@ run_poisson_binomial <- function(count_mat, subj_info, da_variable, disease_grou
   return(res_df)
 }
 
+run_poisson_exact <- function(count_mat, subj_info, da_variable, disease_group, control_group){
+  # run the dejabu Poisson (exact) test on the cluster x subject count matrix, testing whether
+  # clusters are enriched in disease_group compared to control_group
+  # control_group = level of da_variable used as the reference
+
+  dejabu_counts <- import('dejabu.Counts')
+  dejabu_enrichment <- import('dejabu.Enrichment')
+
+  # pass data frames so the cluster and subject names come through as the pandas index/columns
+  clusters <- dejabu_counts$ClusterCounts(r_to_py(as.data.frame(count_mat)),
+                                          r_to_py(subj_info),
+                                          group_col = da_variable,
+                                          subject_col = 'subject_id')
+
+  contrast <- clusters$contrast(disease_group, control_group)
+  poisson_res <- dejabu_enrichment$PoissonTest(method='exact')$run(contrast)
+
+  res_df <- py_to_r(poisson_res$toFrame())
+  res_df$cluster_id <- row.names(res_df)
+
+  return(res_df)
+}
+
+run_poisson_lrt <- function(count_mat, subj_info, da_variable, disease_group, control_group){
+  # run the dejabu Poisson (exact) test on the cluster x subject count matrix, testing whether
+  # clusters are enriched in disease_group compared to control_group
+  # control_group = level of da_variable used as the reference
+
+  dejabu_counts <- import('dejabu.Counts')
+  dejabu_enrichment <- import('dejabu.Enrichment')
+
+  # pass data frames so the cluster and subject names come through as the pandas index/columns
+  clusters <- dejabu_counts$ClusterCounts(r_to_py(as.data.frame(count_mat)),
+                                          r_to_py(subj_info),
+                                          group_col = da_variable,
+                                          subject_col = 'subject_id')
+
+  contrast <- clusters$contrast(disease_group, control_group)
+  poisson_res <- dejabu_enrichment$PoissonTest(method='lrt')$run(contrast)
+
+  res_df <- py_to_r(poisson_res$toFrame())
+  res_df$cluster_id <- row.names(res_df)
+
+  return(res_df)
+}
+
 run_overdispersed_z <- function(count_mat, subj_info, da_variable, disease_group, control_group){
   # run the dejabu overdispersed z-test on the cluster x subject count matrix, testing whether
   # clusters are enriched in disease_group compared to control_group
@@ -284,6 +330,29 @@ run_glm_QL <- function(count_mat, subj_info, da_variable, disease_group, control
   nb_glm_res <- dejabu_enrichment$NegativeBinomialTest(method = 'ql')$run(contrast)
 
   res_df <- py_to_r(nb_glm_res$toFrame())
+  res_df$cluster_id <- row.names(res_df)
+
+  return(res_df)
+}
+
+run_welch <- function(count_mat, subj_info, da_variable, disease_group, control_group){
+  # run the dejabu Welch's T test on the cluster x subject count matrix, testing whether
+  # clusters are enriched in disease_group compared to control_group
+  # control_group = level of da_variable used as the reference
+
+  dejabu_counts <- import('dejabu.Counts')
+  dejabu_enrichment <- import('dejabu.Enrichment')
+
+  # pass data frames so the cluster and subject names come through as the pandas index/columns
+  clusters <- dejabu_counts$ClusterCounts(r_to_py(as.data.frame(count_mat)),
+                                          r_to_py(subj_info),
+                                          group_col = da_variable,
+                                          subject_col = 'subject_id')
+
+  contrast <- clusters$contrast(disease_group, control_group)
+  welch_res <- dejabu_enrichment$WelchTTest()$run(contrast)
+
+  res_df <- py_to_r(welch_res$toFrame())
   res_df$cluster_id <- row.names(res_df)
 
   return(res_df)
@@ -731,19 +800,25 @@ if (TOOL_TYPE == 'milo'){
              'Wilcoxon' = paste0(TOOL_NAME, ' + One-sided Wilcoxon'),
              'BetaBinomial' = paste0(TOOL_NAME, ' + Beta Binomial'),
              'PoissonBinomial' = paste0(TOOL_NAME, ' + Poisson Binomial'),
+             'PoissonExact' = paste0(TOOL_NAME, ' + Poisson Exact'),
+             'PoissonLRT' = paste0(TOOL_NAME, ' + Poisson LRT'),
              'OverdispersedZ' = paste0(TOOL_NAME, ' + Overdispersed Z-Test'),
              'PluginZ' = paste0(TOOL_NAME, ' + Plug-in Z-Test'),
              'NB_GLM_QL' = paste0(TOOL_NAME, ' + NB GLM QL'),
-             'NB_GLM_LRT' = paste0(TOOL_NAME, ' + NB GLM LRT'))
+             'NB_GLM_LRT' = paste0(TOOL_NAME, ' + NB GLM LRT'),
+             'WelchT' = paste0(TOOL_NAME, ' + Welch'))
 } else{
   tests <- c('Fisher' = paste0(TOOL_NAME, ' + Fisher'),
              'Wilcoxon' = paste0(TOOL_NAME, ' + Wilcoxon'),
              'BetaBinomial' = paste0(TOOL_NAME, ' + Beta Binomial'),
              'PoissonBinomial' = paste0(TOOL_NAME, ' + Poisson Binomial'),
+             'PoissonExact' = paste0(TOOL_NAME, ' + Poisson Exact'),
+             'PoissonLRT' = paste0(TOOL_NAME, ' + Poisson LRT'),
              'OverdispersedZ' = paste0(TOOL_NAME, ' + Overdispersed Z-Test'),
              'PluginZ' = paste0(TOOL_NAME, ' + Plug-in Z-Test'),
              'NB_GLM_QL' = paste0(TOOL_NAME, ' + NB GLM QL'),
-             'NB_GLM_LRT' = paste0(TOOL_NAME, ' + NB GLM LRT'))
+             'NB_GLM_LRT' = paste0(TOOL_NAME, ' + NB GLM LRT'),
+             'WelchT' = paste0(TOOL_NAME, ' + Welch'))
 }
 
 test_results <- list()
@@ -761,6 +836,12 @@ test_results[['BetaBinomial']] <- run_beta_binomial(count_mat, lib_sizes, DA_VAR
 message(paste0('Running Poisson Binomial tests for ', DISEASE_GP, ' enrichment...'))
 test_results[['PoissonBinomial']] <- run_poisson_binomial(count_mat, lib_sizes, DA_VAR, DISEASE_GP, CONTROL_GP)
 
+message(paste0('Running Poisson (Exact) tests for ', DISEASE_GP, ' enrichment...'))
+test_results[['PoissonExact']] <- run_poisson_exact(count_mat, lib_sizes, DA_VAR, DISEASE_GP, CONTROL_GP)
+
+message(paste0('Running Poisson (LRT) tests for ', DISEASE_GP, ' enrichment...'))
+test_results[['PoissonLRT']] <- run_poisson_lrt(count_mat, lib_sizes, DA_VAR, DISEASE_GP, CONTROL_GP)
+
 message(paste0('Running Overdispersed z-tests for ', DISEASE_GP, ' enrichment...'))
 test_results[['OverdispersedZ']] <- run_overdispersed_z(count_mat, lib_sizes, DA_VAR, DISEASE_GP, CONTROL_GP)
 
@@ -772,6 +853,9 @@ test_results[['NB_GLM_QL']] <- run_glm_QL(count_mat, lib_sizes, DA_VAR, DISEASE_
 
 message(paste0('Running NB GLM (LRT) for ', DISEASE_GP, ' enrichment...'))
 test_results[['NB_GLM_LRT']] <- run_glm_LRT(count_mat, lib_sizes, DA_VAR, DISEASE_GP, CONTROL_GP)
+
+message(paste0("Running Welch's T-test for ", DISEASE_GP, ' enrichment...'))
+test_results[['WelchT']] <- run_welch(count_mat, lib_sizes, DA_VAR, DISEASE_GP, CONTROL_GP)
 
 write.table(data.frame(cluster_id = row.names(cluster_freqs), cluster_freqs, check.names = F),
             file.path(OUTPUT_DIR, 'tables', 'cluster_subject_freqs.tsv'),
@@ -802,20 +886,26 @@ if (TOOL_TYPE == 'milo'){
     wilcox_p <- test_results[['Wilcoxon']]$p_value[match(group_clusters, test_results[['Wilcoxon']]$cluster_id)]
     betabinomial_p <- test_results[['BetaBinomial']]$p_value[match(group_clusters, test_results[['BetaBinomial']]$cluster_id)]
     poissonbinomial_p <- test_results[['PoissonBinomial']]$p_value[match(group_clusters, test_results[['PoissonBinomial']]$cluster_id)]
+    poissonexact_p <- test_results[['PoissonExact']]$p_value[match(group_clusters, test_results[['PoissonExact']]$cluster_id)]
+    poissonLRT_p <- test_results[['PoissonLRT']]$p_value[match(group_clusters, test_results[['PoissonLRT']]$cluster_id)]
     overdispersedz_p <- test_results[['OverdispersedZ']]$p_value[match(group_clusters, test_results[['OverdispersedZ']]$cluster_id)]
     pluginz_p <- test_results[['PluginZ']]$p_value[match(group_clusters, test_results[['PluginZ']]$cluster_id)]
     nb_glm_ql_p <- test_results[['NB_GLM_QL']]$p_value[match(group_clusters, test_results[['NB_GLM_QL']]$cluster_id)]
     nb_glm_lrt_p <- test_results[['NB_GLM_LRT']]$p_value[match(group_clusters, test_results[['NB_GLM_LRT']]$cluster_id)]
+    welch_p <- test_results[['WelchT']]$p_value[match(group_clusters, test_results[['NB_GLM_LRT']]$cluster_id)]
 
     spatial_fdr_list[[group]] <- data.frame(cluster_id = group_clusters,
                                             fisher_spatial_fdr = get_spatial_fdr(milo, fisher_p),
                                             wilcox_spatial_fdr = get_spatial_fdr(milo, wilcox_p),
                                             betabinomial_spatial_fdr = get_spatial_fdr(milo, betabinomial_p),
                                             poissonbinomial_spatial_fdr = get_spatial_fdr(milo, poissonbinomial_p),
+                                            poissonexact_spatial_fdr = get_spatial_fdr(milo, poissonexact_p),
+                                            poissonLRT_spatial_fdr = get_spatial_fdr(milo, poissonLRT_p),
                                             overdispersedz_spatial_fdr = get_spatial_fdr(milo, overdispersedz_p),
                                             pluginz_spatial_fdr = get_spatial_fdr(milo, pluginz_p),
                                             nb_glm_ql_spatial_fdr = get_spatial_fdr(milo, nb_glm_ql_p),
-                                            nb_glm_lrt_spatial_fdr = get_spatial_fdr(milo, nb_glm_lrt_p))
+                                            nb_glm_lrt_spatial_fdr = get_spatial_fdr(milo, nb_glm_lrt_p),
+                                            welch_spatial_fdr = get_spatial_fdr(milo, welch_p))
 
     milo_objs[[group]] <- milo
   }
@@ -836,6 +926,12 @@ if (TOOL_TYPE == 'milo'){
   test_results[['PoissonBinomial']] <- test_results[['PoissonBinomial']] %>%
       dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = poissonbinomial_spatial_fdr), by = 'cluster_id')
 
+  test_results[['PoissonExact']] <- test_results[['PoissonExact']] %>%
+      dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = poissonexact_spatial_fdr), by = 'cluster_id')
+
+  test_results[['PoissonLRT']] <- test_results[['PoissonLRT']] %>%
+      dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = poissonLRT_spatial_fdr), by = 'cluster_id')
+
   test_results[['OverdispersedZ']] <- test_results[['OverdispersedZ']] %>%
     dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = overdispersedz_spatial_fdr), by = 'cluster_id')
 
@@ -847,6 +943,9 @@ if (TOOL_TYPE == 'milo'){
 
   test_results[['NB_GLM_LRT']] <- test_results[['NB_GLM_LRT']] %>%
     dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = nb_glm_lrt_spatial_fdr), by = 'cluster_id')
+
+  test_results[['WelchT']] <- test_results[['WelchT']] %>%
+    dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = welch_spatial_fdr), by = 'cluster_id')
 }
 
 # BH correction across ALL clusters, including across groups
