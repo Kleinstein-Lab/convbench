@@ -31,6 +31,12 @@
                     "default": "simulated",
                     "description": "Specify which column should be used for generating AUC curve (i.e. \"simulated\" or \"binder\"). Column type should be logical. If no AUC variable, set to FALSE."
                 },
+                "min_subj": {
+                    "type": "integer",
+                    "default": 0,
+                    "minimum": 0,
+                    "description": "Minimum number of subjects a cluster must be found in to be tested. Clusters in fewer subjects get raw and adjusted p-values of 1 and are left out of multiple testing correction, but their sequences still count in the evaluation (AUROC, AP, etc.). 0 (default) tests all clusters."
+                },
                 "vdj_info": {
                     "type": "string",
                     "default": "TRUE",
