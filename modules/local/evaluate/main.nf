@@ -38,6 +38,7 @@ process EVALUATE{
     -da ${params.da_variable} \
     -dg ${params.disease_gp} \
     -cg ${params.control_gp} \
+    -ms ${params.min_subj} \
     -a ${params.auc_variable}
 
     """

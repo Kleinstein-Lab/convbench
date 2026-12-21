@@ -162,7 +162,8 @@ run_beta_binomial <- function(count_mat, subj_info, da_variable, disease_group, 
   clusters <- dejabu_counts$ClusterCounts(r_to_py(as.data.frame(count_mat)),
                                           r_to_py(subj_info),
                                           group_col = da_variable,
-                                          subject_col = 'subject_id')
+                                          subject_col = 'subject_id',
+                                          depths = 'depth')
 
   contrast <- clusters$contrast(disease_group, control_group)
   bb_res <- dejabu_enrichment$BetaBinomialTest()$run(contrast)
@@ -185,7 +186,8 @@ run_poisson_binomial <- function(count_mat, subj_info, da_variable, disease_grou
   clusters <- dejabu_counts$ClusterCounts(r_to_py(as.data.frame(count_mat)),
                                           r_to_py(subj_info),
                                           group_col = da_variable,
-                                          subject_col = 'subject_id')
+                                          subject_col = 'subject_id',
+                                          depths = 'depth')
 
   contrast <- clusters$contrast(disease_group, control_group)
   bb_res <- dejabu_enrichment$PoissonBinomialTest()$run(contrast)
@@ -208,7 +210,8 @@ run_poisson_exact <- function(count_mat, subj_info, da_variable, disease_group, 
   clusters <- dejabu_counts$ClusterCounts(r_to_py(as.data.frame(count_mat)),
                                           r_to_py(subj_info),
                                           group_col = da_variable,
-                                          subject_col = 'subject_id')
+                                          subject_col = 'subject_id',
+                                          depths = 'depth')
 
   contrast <- clusters$contrast(disease_group, control_group)
   poisson_res <- dejabu_enrichment$PoissonTest(method='exact')$run(contrast)
@@ -231,7 +234,8 @@ run_poisson_lrt <- function(count_mat, subj_info, da_variable, disease_group, co
   clusters <- dejabu_counts$ClusterCounts(r_to_py(as.data.frame(count_mat)),
                                           r_to_py(subj_info),
                                           group_col = da_variable,
-                                          subject_col = 'subject_id')
+                                          subject_col = 'subject_id',
+                                          depths = 'depth')
 
   contrast <- clusters$contrast(disease_group, control_group)
   poisson_res <- dejabu_enrichment$PoissonTest(method='lrt')$run(contrast)
@@ -254,7 +258,8 @@ run_overdispersed_z <- function(count_mat, subj_info, da_variable, disease_group
   clusters <- dejabu_counts$ClusterCounts(r_to_py(as.data.frame(count_mat)),
                                           r_to_py(subj_info),
                                           group_col = da_variable,
-                                          subject_col = 'subject_id')
+                                          subject_col = 'subject_id',
+                                          depths = 'depth')
 
   contrast <- clusters$contrast(disease_group, control_group)
   oz_res <- dejabu_enrichment$OverdispersedZTest()$run(contrast)
@@ -278,7 +283,8 @@ run_pluginz <- function(count_mat, subj_info, da_variable, disease_group, contro
   clusters <- dejabu_counts$ClusterCounts(r_to_py(as.data.frame(count_mat)),
                                           r_to_py(subj_info),
                                           group_col = da_variable,
-                                          subject_col = 'subject_id')
+                                          subject_col = 'subject_id',
+                                          depths = 'depth')
 
   contrast <- clusters$contrast(disease_group, control_group)
   pz_res <- dejabu_enrichment$PluginZTest(estimator = 'subject', combination = 'averaged')$run(contrast)
@@ -301,7 +307,8 @@ run_glm_LRT <- function(count_mat, subj_info, da_variable, disease_group, contro
   clusters <- dejabu_counts$ClusterCounts(r_to_py(as.data.frame(count_mat)),
                                           r_to_py(subj_info),
                                           group_col = da_variable,
-                                          subject_col = 'subject_id')
+                                          subject_col = 'subject_id',
+                                          depths = 'depth')
 
   contrast <- clusters$contrast(disease_group, control_group)
   nb_glm_res <- dejabu_enrichment$NegativeBinomialTest(method = 'lrt')$run(contrast)
@@ -324,7 +331,8 @@ run_glm_QL <- function(count_mat, subj_info, da_variable, disease_group, control
   clusters <- dejabu_counts$ClusterCounts(r_to_py(as.data.frame(count_mat)),
                                           r_to_py(subj_info),
                                           group_col = da_variable,
-                                          subject_col = 'subject_id')
+                                          subject_col = 'subject_id',
+                                          depths = 'depth')
 
   contrast <- clusters$contrast(disease_group, control_group)
   nb_glm_res <- dejabu_enrichment$NegativeBinomialTest(method = 'ql')$run(contrast)
@@ -347,7 +355,8 @@ run_welch <- function(count_mat, subj_info, da_variable, disease_group, control_
   clusters <- dejabu_counts$ClusterCounts(r_to_py(as.data.frame(count_mat)),
                                           r_to_py(subj_info),
                                           group_col = da_variable,
-                                          subject_col = 'subject_id')
+                                          subject_col = 'subject_id',
+                                          depths = 'depth')
 
   contrast <- clusters$contrast(disease_group, control_group)
   welch_res <- dejabu_enrichment$WelchTTest()$run(contrast)
@@ -409,21 +418,32 @@ run_milo_glm <- function(milo, cluster_ids, subj_info, da_variable){
 get_spatial_fdr <- function(milo, pvalues){
   # apply the same spatial FDR correction testNhoods uses to a new set of neighborhood p-values
   # pvalues = p-values in the same order as the neighborhoods (columns) in milo@nhoods
+  # Neighborhoods with NA p-values (i.e. filtered, untested) are left out of the correction
+  # and returned as NA. They are subset out here rather than passed as NA, as graphSpatialFDR's
+  # own NA handling fails in some miloR versions
 
-  graphSpatialFDR(x.nhoods = nhoods(milo),
-                  graph = graph(milo),
-                  weighting = 'neighbour-distance',
-                  k = milo@.k,
-                  pvalues = pvalues,
-                  indices = nhoodIndex(milo),
-                  distances = nhoodDistances(milo),
-                  reduced.dimensions = reducedDim(milo, 'embedding'))
+  spatial_fdr <- rep(NA_real_, length(pvalues))
+  has_p <- !is.na(pvalues)
+
+  if (!any(has_p)){
+    return(spatial_fdr)
+  }
+
+  spatial_fdr[has_p] <- graphSpatialFDR(x.nhoods = nhoods(milo)[, has_p, drop = FALSE],
+                                        graph = graph(milo),
+                                        weighting = 'neighbour-distance',
+                                        k = milo@.k,
+                                        pvalues = pvalues[has_p],
+                                        indices = nhoodIndex(milo)[has_p],
+                                        distances = nhoodDistances(milo),
+                                        reduced.dimensions = reducedDim(milo, 'embedding'))
+  return(spatial_fdr)
 }
 
 score_sequences <- function(memberships, test_results, score_col){
   # assign each sequence the cluster with the lowest score_col value out of all the clusters
   # it belongs to. Ties go to the cluster listed first in the membership table.
-  # Sequences in no cluster (or only untested clusters) are returned with NA.
+  # Sequences in no cluster are returned with NA. Untested clusters have scores of 1.
 
   assigned <- memberships %>%
     dplyr::filter(!is.na(cluster_id)) %>%
@@ -464,15 +484,14 @@ evaluate_curve <- function(scores, truth, log_digits = 8){
   pos <- tabulate(score_idx[truth %in% TRUE], nbins = length(thresholds))
   neg <- tabulate(score_idx[truth %in% FALSE], nbins = length(thresholds))
 
-  # sequences called DA at each threshold are those with scores strictly below it.
-  # Add to the largest (on the log scale) to make sure the entire curve is captured
-  n_thresh <- length(thresholds)
-  thresholds[n_thresh] <- thresholds[n_thresh] + 1e-3
+  # sequences called DA at each threshold are those with scores strictly below it. One extra
+  # threshold above the largest score (on the log scale) calls every sequence, so the curve
+  # runs from nothing called (0, 0) to everything called (1, 1) with a point at every unique
+  # score in between. Tied scores are crossed in one step, i.e. linear interpolation
+  thresholds <- c(thresholds, thresholds[length(thresholds)] + 1e-3)
 
-  true_pos <- c(0, cumsum(pos))[seq_len(n_thresh)]
-  false_pos <- c(0, cumsum(neg))[seq_len(n_thresh)]
-  true_pos[n_thresh] <- sum(pos)
-  false_pos[n_thresh] <- sum(neg)
+  true_pos <- c(0, cumsum(pos))
+  false_pos <- c(0, cumsum(neg))
 
   false_neg <- sum(pos) - true_pos
   true_neg <- sum(neg) - false_pos
@@ -534,14 +553,24 @@ plot_curves <- function(curve, name){
          device = 'png', width = 7, height = 6)
 }
 
-calc_FDR <- function(seq_scores, auc_variable, alpha){
-  # sequence-level FDR among sequences assigned to a cluster with an adjusted p-value below alpha
+calc_FDR <- function(seq_scores, auc_variable, alpha, adj_col = 'p_adj'){
+  # sequence-level FDR and F1 score, calling a sequence DA if it is assigned to a cluster whose
+  # adjusted p-value (adj_col) is below alpha. adj_col is 'p_adj' (BH) for cluster tools and
+  # 'score' (the spatial FDR of the assigned neighborhood) for Milo. Sequences in no cluster are
+  # never called, so true hits among them count as false negatives. Sequences without a ground
+  # truth value are ignored
+  # FDR = FP / (TP + FP), NA if no sequences are called
+  # F1 = 2TP / (2TP + FP + FN), the harmonic mean of precision and recall
 
-  sig <- seq_scores %>%
-    dplyr::filter(!is.na(p_adj), p_adj < alpha)
+  truth <- as.logical(seq_scores[[auc_variable]])
+  called <- !is.na(seq_scores[[adj_col]]) & seq_scores[[adj_col]] < alpha
 
-  # mean = TP / (TP + FP). We want FP / (TP + FP), which is 1 - (TP/(TP+FP))
-  return(1 - mean(as.logical(sig[[auc_variable]])))
+  tp <- sum(called & truth, na.rm = TRUE)
+  fp <- sum(called & !truth, na.rm = TRUE)
+  fn <- sum(!called & truth, na.rm = TRUE)
+
+  return(list(FDR = if (tp + fp > 0) fp / (tp + fp) else NA_real_,
+              F1 = if (tp + fp + fn > 0) 2 * tp / (2 * tp + fp + fn) else NA_real_))
 }
 
 get_purity_stats <- function(memberships, auc_variable){
@@ -680,8 +709,11 @@ parser$add_argument('-cg', '--control_group', type = 'character', default = 'con
 parser$add_argument('-a', '--auc_var', type = 'character', default = 'FALSE',
                     help = 'Specify which column should be used for generating AUC curve (i.e. "simulated" or "binder"). Column type should be logical. If no AUC variable, set to FALSE.')
 
+parser$add_argument('-ms', '--min_subj', type = 'integer', default = 0,
+                    help = 'Minimum number of subjects a cluster must be found in to be tested. Clusters in fewer subjects get raw and adjusted p-values of 1 and are left out of multiple testing correction, but their sequences are still evaluated. 0 tests all clusters.')
+
 parser$add_argument('-al', '--alpha', type = 'double', default = 0.05,
-                    help = 'Adjusted p-value threshold used to calculate the FDR.')
+                    help = 'Adjusted p-value threshold used to calculate the FDR and F1 score.')
 
 args <- parser$parse_args()
 
@@ -699,6 +731,11 @@ DA_VAR <- args$da_variable
 DISEASE_GP <- args$disease_group
 CONTROL_GP <- args$control_group
 ALPHA <- args$alpha
+MIN_SUBJ <- args$min_subj
+
+if (is.na(MIN_SUBJ) || MIN_SUBJ < 0){
+  stop('min_subj must be a non-negative integer.')
+}
 
 # for reticulate:
 use_python("/opt/conda/envs/evaluate/bin/python", required = TRUE)
@@ -821,6 +858,23 @@ if (TOOL_TYPE == 'milo'){
              'WelchT' = paste0(TOOL_NAME, ' + Welch'))
 }
 
+# clusters found in fewer than MIN_SUBJ subjects are not tested. Every test is still run on ALL
+# clusters with the full subject depths, so the estimates shared across clusters (control rates,
+# dispersions, overdispersion) use all of the data. Untested clusters then get raw and adjusted
+# p-values of 1 and are left out of the BH and spatial FDR corrections, but their sequences
+# still count in the evaluation
+n_subj_per_cluster <- rowSums(count_mat > 0)
+tested_clusters <- row.names(count_mat)[n_subj_per_cluster >= MIN_SUBJ]
+
+if (MIN_SUBJ > 0){
+  message(paste0(length(tested_clusters), ' of ', nrow(count_mat), ' clusters are found in at least ',
+                 MIN_SUBJ, ' subject(s) and will be tested; the rest get p-values of 1.'))
+}
+
+if (length(tested_clusters) == 0){
+  warning(paste0('No clusters are found in at least ', MIN_SUBJ, ' subject(s), so every p-value will be 1.'))
+}
+
 test_results <- list()
 
 message(paste0('Running Fisher Exact tests for ', DISEASE_GP, ' enrichment...'))
@@ -879,78 +933,47 @@ if (TOOL_TYPE == 'milo'){
       stop(paste0('Neighborhoods in Milo object ', f, ' do not match the cluster count matrix.'))
     }
 
-    glm_res_list[[group]] <- run_milo_glm(milo, group_clusters, lib_sizes, DA_VAR)
+    # neighborhoods in fewer than MIN_SUBJ subjects are left out of the spatial FDR (NA p-values)
+    group_tested <- group_clusters %in% tested_clusters
 
-    # spatial FDR for the tests on this group's graph
-    fisher_p <- test_results[['Fisher']]$p_value[match(group_clusters, test_results[['Fisher']]$cluster_id)]
-    wilcox_p <- test_results[['Wilcoxon']]$p_value[match(group_clusters, test_results[['Wilcoxon']]$cluster_id)]
-    betabinomial_p <- test_results[['BetaBinomial']]$p_value[match(group_clusters, test_results[['BetaBinomial']]$cluster_id)]
-    poissonbinomial_p <- test_results[['PoissonBinomial']]$p_value[match(group_clusters, test_results[['PoissonBinomial']]$cluster_id)]
-    poissonexact_p <- test_results[['PoissonExact']]$p_value[match(group_clusters, test_results[['PoissonExact']]$cluster_id)]
-    poissonLRT_p <- test_results[['PoissonLRT']]$p_value[match(group_clusters, test_results[['PoissonLRT']]$cluster_id)]
-    overdispersedz_p <- test_results[['OverdispersedZ']]$p_value[match(group_clusters, test_results[['OverdispersedZ']]$cluster_id)]
-    pluginz_p <- test_results[['PluginZ']]$p_value[match(group_clusters, test_results[['PluginZ']]$cluster_id)]
-    nb_glm_ql_p <- test_results[['NB_GLM_QL']]$p_value[match(group_clusters, test_results[['NB_GLM_QL']]$cluster_id)]
-    nb_glm_lrt_p <- test_results[['NB_GLM_LRT']]$p_value[match(group_clusters, test_results[['NB_GLM_LRT']]$cluster_id)]
-    welch_p <- test_results[['WelchT']]$p_value[match(group_clusters, test_results[['NB_GLM_LRT']]$cluster_id)]
+    glm_res <- run_milo_glm(milo, group_clusters, lib_sizes, DA_VAR)
+    if (!all(group_tested)){
+      glm_res$spatial_fdr <- get_spatial_fdr(milo, ifelse(group_tested, glm_res$p_value, NA))
+    }
+    glm_res_list[[group]] <- glm_res
 
-    spatial_fdr_list[[group]] <- data.frame(cluster_id = group_clusters,
-                                            fisher_spatial_fdr = get_spatial_fdr(milo, fisher_p),
-                                            wilcox_spatial_fdr = get_spatial_fdr(milo, wilcox_p),
-                                            betabinomial_spatial_fdr = get_spatial_fdr(milo, betabinomial_p),
-                                            poissonbinomial_spatial_fdr = get_spatial_fdr(milo, poissonbinomial_p),
-                                            poissonexact_spatial_fdr = get_spatial_fdr(milo, poissonexact_p),
-                                            poissonLRT_spatial_fdr = get_spatial_fdr(milo, poissonLRT_p),
-                                            overdispersedz_spatial_fdr = get_spatial_fdr(milo, overdispersedz_p),
-                                            pluginz_spatial_fdr = get_spatial_fdr(milo, pluginz_p),
-                                            nb_glm_ql_spatial_fdr = get_spatial_fdr(milo, nb_glm_ql_p),
-                                            nb_glm_lrt_spatial_fdr = get_spatial_fdr(milo, nb_glm_lrt_p),
-                                            welch_spatial_fdr = get_spatial_fdr(milo, welch_p))
+    # spatial FDR for the other tests on this group's graph
+    spatial_fdr_list[[group]] <- lapply(names(test_results), function(test){
+      p <- test_results[[test]]$p_value[match(group_clusters, test_results[[test]]$cluster_id)]
+      p[!group_tested] <- NA
+      data.frame(cluster_id = group_clusters, spatial_fdr = get_spatial_fdr(milo, p))
+    })
+    names(spatial_fdr_list[[group]]) <- names(test_results)
 
     milo_objs[[group]] <- milo
   }
 
   test_results[['NB_GLM_MILO']] <- do.call(rbind, glm_res_list)
 
-  spatial_fdr <- do.call(rbind, spatial_fdr_list)
-
-  test_results[['Fisher']] <- test_results[['Fisher']] %>%
-    dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = fisher_spatial_fdr), by = 'cluster_id')
-
-  test_results[['Wilcoxon']] <- test_results[['Wilcoxon']] %>%
-    dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = wilcox_spatial_fdr), by = 'cluster_id')
-
-  test_results[['BetaBinomial']] <- test_results[['BetaBinomial']] %>%
-    dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = betabinomial_spatial_fdr), by = 'cluster_id')
-  
-  test_results[['PoissonBinomial']] <- test_results[['PoissonBinomial']] %>%
-      dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = poissonbinomial_spatial_fdr), by = 'cluster_id')
-
-  test_results[['PoissonExact']] <- test_results[['PoissonExact']] %>%
-      dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = poissonexact_spatial_fdr), by = 'cluster_id')
-
-  test_results[['PoissonLRT']] <- test_results[['PoissonLRT']] %>%
-      dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = poissonLRT_spatial_fdr), by = 'cluster_id')
-
-  test_results[['OverdispersedZ']] <- test_results[['OverdispersedZ']] %>%
-    dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = overdispersedz_spatial_fdr), by = 'cluster_id')
-
-  test_results[['PluginZ']] <- test_results[['PluginZ']] %>%
-    dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = pluginz_spatial_fdr), by = 'cluster_id')
-
-  test_results[['NB_GLM_QL']] <- test_results[['NB_GLM_QL']] %>%
-    dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = nb_glm_ql_spatial_fdr), by = 'cluster_id')
-
-  test_results[['NB_GLM_LRT']] <- test_results[['NB_GLM_LRT']] %>%
-    dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = nb_glm_lrt_spatial_fdr), by = 'cluster_id')
-
-  test_results[['WelchT']] <- test_results[['WelchT']] %>%
-    dplyr::left_join(spatial_fdr %>% dplyr::select(cluster_id, spatial_fdr = welch_spatial_fdr), by = 'cluster_id')
+  for (test in setdiff(names(test_results), 'NB_GLM_MILO')){
+    test_spatial_fdr <- do.call(rbind, lapply(spatial_fdr_list, function(x) x[[test]]))
+    test_results[[test]] <- test_results[[test]] %>%
+      dplyr::left_join(test_spatial_fdr, by = 'cluster_id')
+  }
 }
 
-# BH correction across ALL clusters, including across groups
+# BH correction across all TESTED clusters, including across groups. Untested clusters (found in
+# fewer than MIN_SUBJ subjects) get raw and adjusted p-values (and spatial FDR) of 1
 for (test in names(test_results)){
-  test_results[[test]]$p_adj <- p.adjust(test_results[[test]]$p_value, method = 'BH')
+  res <- test_results[[test]]
+  res$tested <- res$cluster_id %in% tested_clusters
+  res$p_adj <- 1
+  res$p_adj[res$tested] <- p.adjust(res$p_value[res$tested], method = 'BH')
+  res$p_value[!res$tested] <- 1
+  if ('spatial_fdr' %in% colnames(res)){
+    res$spatial_fdr[!res$tested] <- 1
+  }
+  test_results[[test]] <- res
 }
 
 all_test_results <- lapply(names(test_results), function(test){
@@ -967,6 +990,7 @@ write.table(all_test_results,
 
 for (test in names(test_results)){
   test_results[[test]] %>%
+    dplyr::filter(tested) %>%
     ggplot(aes(x = p_value)) +
     geom_histogram(color = 'white', binwidth = 0.01) +
     theme_bw() +
@@ -1030,6 +1054,9 @@ if (TOOL_TYPE == 'milo'){
 stat_table <- data.frame('tool' = unname(tests),
                          'total_seqs' = dplyr::n_distinct(memberships$sequence_id),
                          'total_subj' = nrow(lib_sizes),
+                         'min_subj' = MIN_SUBJ,
+                         'total_clusters' = nrow(count_mat),
+                         'tested_clusters' = length(tested_clusters),
                          'time (min)' = time_taken,
                          'subjects' = paste(lib_sizes$subject_id, collapse = ', '),
                          'depths' = paste(lib_sizes$depth, collapse = ', '),
@@ -1052,7 +1079,10 @@ if (AUC_VAR != FALSE){
     stat_table[i, 'AUROC'] <- curve$AUROC
     stat_table[i, 'AUPRC'] <- curve$AUPRC
     stat_table[i, 'average_precision'] <- curve$average_precision
-    stat_table[i, 'FDR'] <- calc_FDR(seq_scores[[test]], AUC_VAR, ALPHA)
+    threshold_stats <- calc_FDR(seq_scores[[test]], AUC_VAR, ALPHA,
+                                adj_col = ifelse(TOOL_TYPE == 'milo', 'score', 'p_adj'))
+    stat_table[i, 'FDR'] <- threshold_stats$FDR
+    stat_table[i, 'F1'] <- threshold_stats$F1
   }
 
   # document "purity" of clusters with hit sequences
@@ -1071,9 +1101,9 @@ if (AUC_VAR != FALSE){
   stat_table$num_hit_clusters <- nrow(purity_stats)
   stat_table$avg_pct_hits <- mean(purity_stats$pct_hits)
 
-  stat_table <- stat_table[c('tool', 'total_seqs', 'total_subj', 'tot_hits', 'pct_hits',
+  stat_table <- stat_table[c('tool', 'total_seqs', 'total_subj', 'min_subj', 'total_clusters', 'tested_clusters', 'tot_hits', 'pct_hits',
                              'num_hit_clusters', 'avg_pct_hits',
-                             'AUROC', 'AUPRC', 'average_precision', 'FDR',
+                             'AUROC', 'AUPRC', 'average_precision', 'FDR', 'F1',
                              'time (min)', 'subjects', 'depths')]
 }
 
